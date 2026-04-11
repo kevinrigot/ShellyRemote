@@ -64,7 +64,7 @@ RotaryEncoder encoder(PIN_IN1, PIN_IN2, RotaryEncoder::LatchMode::TWO03);
 ShellyDimmer* shellyDimmerService = new ShellyDimmer("http://192.168.1.99");
 
 /** Config variables */
-int DEBOUNCE_TIME = 500;
+int DEBOUNCE_TIME = 200;
 int DEBOUNCE_BUTTON_TIME = 2000;
 int TIMEOUT_BEFORE_SLEEP = 10000;
 const float VOLTAGE_DIVIDER_RATIO=2.05;  //Resistors Ratio Factor
