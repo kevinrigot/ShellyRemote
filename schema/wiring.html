@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shelly Remote – Wiring</title>
+<style>
+  :root {
+    --ink: #1d232a;
+    --muted: #5b6672;
+    --line: #d9dee4;
+    --bg: #ffffff;
+    --panel: #f6f8fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    line-height: 1.5;
+  }
+  main { max-width: 1240px; margin: 0 auto; padding: 32px 24px 64px; }
+  h1 { font-size: 1.7rem; margin: 0 0 4px; }
+  h2 { font-size: 1.15rem; margin: 40px 0 12px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; max-width: 75ch; }
+  .diagram {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fff;
+    padding: 8px;
+  }
+  .diagram img { display: block; width: 100%; height: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--panel); font-weight: 600; }
+  td code, li code, p code { background: var(--panel); padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+  .tag { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 1px 7px; border-radius: 10px; margin-left: 6px; }
+  .new { background: #e3f4e6; color: #1e6b2d; }
+  .changed { background: #fff2dc; color: #8a5300; }
+  .optional { background: #eceff3; color: #4a5561; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px 32px; }
+  .note { background: var(--panel); border-left: 4px solid #d62728; padding: 12px 16px; border-radius: 6px; margin: 16px 0; }
+  ul { padding-left: 20px; }
+  li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Shelly Remote – Wiring (final version)</h1>
+  <p class="lead">Wemos D1 mini (ESP8266) running on a Li-ion cell, charged by a TP4056 module.
+    Unlike the Fritzing prototype, this adds the TP4056 and uses a single 100&nbsp;kΩ battery-sense resistor
+    in place of the 22k/22k divider.</p>
+
+  <div class="diagram">
+  <img src="wiring.svg" alt="Wiring diagram of the Shelly remote">
+  </div>
+
+  <h2>Connections</h2>
+  <table>
+    <thead><tr><th>From</th><th>To</th><th>Part</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>Cell +</td><td>TP4056 B+</td><td>–</td><td><span class="tag new">new</span></td></tr>
+      <tr><td>Cell −</td><td>TP4056 B−</td><td>–</td><td><span class="tag new">new</span></td></tr>
+      <tr><td>TP4056 OUT+</td><td>S2 → D1 mini <code>5V</code></td><td>S2 power switch</td><td><span class="tag new">new</span> The switch sits after the charger, so the cell still charges when the device is off.</td></tr>
+      <tr><td>TP4056 OUT−</td><td>D1 mini <code>G</code></td><td>–</td><td><span class="tag new">new</span> Common ground for everything.</td></tr>
+      <tr><td>Switched + (after S2)</td><td>D1 mini <code>A0</code></td><td>R1 100 kΩ</td><td><span class="tag changed">changed</span> Was 22k + 22k to GND. The 22k to GND is removed.</td></tr>
+      <tr><td><code>A0</code></td><td><code>G</code></td><td>C1 100 nF</td><td><span class="tag optional">optional</span> Steadier ADC readings.</td></tr>
+      <tr><td><code>RST</code></td><td>GND</td><td>S1 (LED push button, switch part)</td><td>Wakes the ESP from deep sleep. The D1 mini already has a 10k pull-up on RST.</td></tr>
+      <tr><td><code>D5</code> / <code>D6</code></td><td>Encoder A / B</td><td>Rotary encoder</td><td>Encoder C (middle pin) to GND. Pull-ups are internal (<code>INPUT_PULLUP</code>). If the direction is reversed, swap A and B.</td></tr>
+      <tr><td><code>D7</code></td><td>LED anode → GND</td><td>R3 220 Ω + LED of S1</td><td><span class="tag new">new</span> Skip R3 only if the button's LED has a built-in resistor.</td></tr>
+      <tr><td><code>D8</code></td><td><code>3V3</code></td><td>S3 (encoder push switch)</td><td>On/off toggle. R2 10 kΩ from D8 to GND keeps it low (the D1 mini also has one). Don't hold it during reset: D8 must be low at boot.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Notes</h2>
+  <div class="grid">
+    <div>
+      <div class="note">
+        <strong>Don't plug USB into the D1 mini with S2 on.</strong>
+        Its USB 5 V reaches the <code>5V</code> pin through a diode and would push current back into the cell, bypassing the TP4056.
+        Charge through the TP4056's USB port, and switch S2 off before flashing.
+      </div>
+      <p><strong>Battery sense.</strong> R1 and the board's 220k/100k form a 420 kΩ divider. It draws about 10 µA (it was about 95 µA with 22k/22k)
+        and gives a 4.2 V full scale: <code>-D VOLTAGE_FULL_SCALE=4.2</code> in <code>platformio.ini</code>.</p>
+      <p>To check it, with the device on, measure between A0 and GND. You should read about <strong>0.76 × the battery voltage</strong>
+        (3.9 V → about 2.97 V). Don't measure R1's resistance while it's in the circuit: the board's divider sits in parallel with it, so 100k reads as about 76k.</p>
+    </div>
+    <div>
+      <p><strong>TP4056 module type.</strong> This assumes the common module <em>with</em> DW01 protection (six pads: IN, B+/B−, OUT+/OUT−).
+        On a bare TP4056 board (only B+/B−), connect S2 and the D1 mini to B+/B− directly. Low-voltage protection then depends only on the firmware's 3.5 V cutoff.</p>
+      <p><strong>D1 mini physical pin order</strong> (USB at the bottom, top to bottom):</p>
+      <ul>
+        <li>One side: <code>RST</code> <code>A0</code> <code>D0</code> <code>D5</code> <code>D6</code> <code>D7</code> <code>D8</code> <code>3V3</code></li>
+        <li>Other side: <code>TX</code> <code>RX</code> <code>D1</code> <code>D2</code> <code>D3</code> <code>D4</code> <code>G</code> <code>5V</code></li>
+      </ul>
+      <p><strong>Changes from the Fritzing prototype</strong> (<code>Schema_wemos.fzz</code>): TP4056 added between the cell and the switch,
+        22k/22k divider replaced by R1 100 kΩ, and R3 220 Ω added in series with the LED.
+        The prototype's 10k pull-up on RST is left out because the D1 mini already has one.</p>
+    </div>
+  </div>
+</main>
+</body>
+</html>

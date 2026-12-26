@@ -7,12 +7,11 @@ Small device to be able to turn on/off and adjust the brightness of the connecte
 Features:
 ---------------
 - Turn on/off; adjust brightness of a Shelly Dimmer 2 device.
-- After 10 sec of inactivity, enter deep sleep.
+- After 5 sec of inactivity, enter deep sleep.
 - Push button to reset the ESP (=wake up)
 - Voltage tracking:
-    - Send the voltage level to MQTT
+    - Print the voltage level on Serial
     - If battery voltage is lower than 3.5V; Blink 4 times and cutoff. Might not be necessary (behind the TP4056)
-- Upload over the air
 
 Components (Final version):
 ---------------
@@ -20,29 +19,37 @@ Components (Final version):
 - Rotary encoder with push button
 - Momentary self reset button with led
 - TP4056
-- Old battery from cellphone
+- Old battery from cellphone (Li-ion 3.7 V, 700 mAh)
 - Mini switch
 - Shelly Dimmer 2
-- resistors
+- Resistors: 100 kΩ (battery sense), 10 kΩ (pull-down), 220 Ω (LED)
+- Optional: 100 nF capacitor (steadier battery readings)
 
-Environment variables:
+Wiring:
 ---------------
-- PIO_WIFI_SSID
-- PIO_WIFI_PASSWORD
-- PIO_MQTT_IP
-- PIO_MQTT_USER
-- PIO_MQTT_PASSWORD
+[![Wiring diagram](./schema/wiring.svg?raw=true "Wiring - final version")](./schema/wiring.svg)
 
-OTA Instruction:
----------------
-1. First upload the code. Make sure the upload_protocol and upload_port in platformio.ini are commented.
-2. Upload over the air by enabling the upload_protocol and upload_port in platformio.ini. Make sure to have the correct ip.
-3. To prevent deep sleep; publish a retained message on device_id + "/sleep_mode" = OFF
-4. To go back in deep sleep mode; publish a retained message on device_id + "/sleep_mode" = ON
+The full list of connections and notes is in [schema/wiring.html](./schema/wiring.html) (open it in a browser).
 
-Remarks:
+- The cell is charged by the TP4056. The power switch sits on OUT+, so the cell still charges when the device is off.
+- Battery sense: a single 100 kΩ from the switched + to A0. Together with the D1 mini's onboard 220k/100k divider it gives a 4.2 V full scale (`-D VOLTAGE_FULL_SCALE=4.2` in platformio.ini) and only draws ~10 µA. The old 22k/22k divider drew ~95 µA.
+- To check it: with the device on, A0 to GND should read about 0.76 × the battery voltage.
+
+WiFi credentials:
 ---------------
-- OTA seems to be broken?
+Copy `src/secret.h.example` to `src/secret.h` and fill in `WIFI_SSID` and `WIFI_PASSWORD`. `src/secret.h` is ignored by git.
+
+Upload:
+---------------
+Upload over USB (switch the battery off first: USB would charge it through the 5V pin without any control).
+
+Shelly address:
+---------------
+Commands are sent straight to the Shelly, e.g. `GET http://192.168.1.99/light/0?turn=on&brightness=72`. Set the address with `SHELLY_URL` in platformio.ini.
+
+Disable deep sleep (debugging):
+---------------
+Hold the push button while pressing reset. The LED blinks 5 times to confirm. Press reset again to go back to normal.
 
 To do:
 ---------------
@@ -50,6 +57,8 @@ To do:
 
 Schema/photos:
 ---------------
+Breadboard prototype (Fritzing, before the TP4056 and the 100 kΩ battery sense; see [Wiring](#wiring) for the final version):
+
 ![Alt text](./schema/Schema_wemos_bb.png?raw=true "Breadboard - Prototype")
 ![Alt text](./schema/20220206_162307.jpg?raw=true "Photo")
 ![Alt text](./3dprint/3dprint-1.png?raw=true "3D print model")
