@@ -7,7 +7,7 @@ Small device to be able to turn on/off and adjust the brightness of the connecte
 Features:
 ---------------
 - Turn on/off; adjust brightness of a Shelly Dimmer 2 device.
-- After 5 sec of inactivity, enter deep sleep.
+- After 10 sec of inactivity, enter deep sleep.
 - Push button to reset the ESP (=wake up)
 - Voltage tracking:
     - Print the voltage level on Serial

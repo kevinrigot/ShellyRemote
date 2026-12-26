@@ -49,7 +49,7 @@ ShellyDimmer* shellyDimmerService = new ShellyDimmer(SHELLY_URL);
 /** Config variables */
 const unsigned long DEBOUNCE_TIME = 200;
 const unsigned long DEBOUNCE_BUTTON_TIME = 2000;
-const unsigned long TIMEOUT_BEFORE_SLEEP = 5000; // WiFi is on while awake: keep it short
+const unsigned long TIMEOUT_BEFORE_SLEEP = 10000; // Awake time after the last action (WiFi stays on meanwhile)
 const int MAX_BRIGHTNESS = 100;
 const int MIN_BRIGHTNESS = 2;
 
@@ -107,9 +107,43 @@ float readVoltage(){
   return voltage;
 }
 
-// Polling missed encoder steps while blink(), readVoltage() or the HTTP calls were blocking
-IRAM_ATTR void checkPosition(){
-  encoder.tick();
+// Encoder: polling missed steps while blink(), readVoltage() or the HTTP calls were blocking,
+// so every pin change is captured by an interrupt.
+// On ESP8266 an ISR and everything it calls must be in IRAM, and encoder.tick() is in flash
+// (crash if it runs while WiFi accesses the flash). So the ISR only queues the pin states
+// and processEncoder() feeds them to the library from loop().
+const uint8_t ENCODER_QUEUE_SIZE = 64; // power of 2
+volatile uint8_t encoderQueue[ENCODER_QUEUE_SIZE];
+volatile uint8_t encoderHead = 0;
+volatile uint8_t encoderTail = 0;
+
+IRAM_ATTR void onEncoderChange(){
+  uint32_t inputs = GPI; // Read both pins at once (D5 = GPIO14, D6 = GPIO12)
+  uint8_t state = ((inputs >> PIN_IN1) & 1) | (((inputs >> PIN_IN2) & 1) << 1);
+  uint8_t next = (encoderHead + 1) & (ENCODER_QUEUE_SIZE - 1);
+  if(next != encoderTail){ // Drop the change if the queue is full
+    encoderQueue[encoderHead] = state;
+    encoderHead = next;
+  }
+}
+
+void processEncoder(){
+  while(encoderTail != encoderHead){
+    uint8_t state = encoderQueue[encoderTail];
+    encoder.tick(state & 1, state >> 1);
+    encoderTail = (encoderTail + 1) & (ENCODER_QUEUE_SIZE - 1);
+  }
+}
+
+// A reading this low means a wiring / measurement fault: the ESP can't run on such a battery
+const float VOLTAGE_SENSE_FAULT = 2.5;
+
+bool isBatteryLow(float voltage){
+  if(voltage < VOLTAGE_SENSE_FAULT){
+    debugln("Battery sense fault (check the resistor on A0), ignoring the cutoff");
+    return false;
+  }
+  return voltage < VOLTAGE_CUTOFF;
 }
 
 int getNewBrightness(int previousBrightness, int changePos){
@@ -144,14 +178,14 @@ void setup() {
   }
 
   // Check the battery before turning WiFi on (no voltage sag, no energy wasted)
-  if(readVoltage() < VOLTAGE_CUTOFF){
+  if(isBatteryLow(readVoltage())){
     blink(4);
     goToSleep(PIN_LED);
   }
   lastVoltageRead = millis();
 
-  attachInterrupt(digitalPinToInterrupt(PIN_IN1), checkPosition, CHANGE);
-  attachInterrupt(digitalPinToInterrupt(PIN_IN2), checkPosition, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(PIN_IN1), onEncoderChange, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(PIN_IN2), onEncoderChange, CHANGE);
 
   connectWifi();
 
@@ -179,13 +213,14 @@ void loop() {
 
   //Read voltage every 10 sec (when deep sleep is disabled), cut off when battery is too low
   if(millis() - lastVoltageRead > 10000){
-    if(readVoltage() < VOLTAGE_CUTOFF){
+    if(isBatteryLow(readVoltage())){
       blink(4);
       deepSleepNow = true;
     }
     lastVoltageRead = millis();
   }
 
+  processEncoder();
   int newPos = encoder.getPosition();
   if (pos != newPos) {
     debug("pos:");
